@@ -20,8 +20,10 @@ from __future__ import annotations
 from typing import Any
 from unittest import mock
 
+import pytest
 from google.cloud.tasks_v2.types import Task
 
+from airflow.providers.google.cloud.hooks.tasks import CloudTasksHook
 from airflow.providers.google.cloud.sensors.tasks import TaskQueueEmptySensor
 
 API_RESPONSE: dict[Any, Any] = {}
@@ -56,3 +58,24 @@ class TestCloudTasksEmptySensor:
         result = operator.poke(mock.MagicMock)
 
         assert result is False
+
+    @pytest.mark.parametrize(
+        ("project_id", "expected_project"),
+        [
+            pytest.param(PROJECT_ID, PROJECT_ID, id="given-project"),
+            pytest.param(None, "connection-project", id="connection-default"),
+        ],
+    )
+    @mock.patch.object(CloudTasksHook, "get_conn", autospec=True)
+    @mock.patch.object(CloudTasksHook, "project_id", "connection-project")
+    @mock.patch.object(CloudTasksHook, "__init__", autospec=True, return_value=None)
+    def test_poke_queue_path(self, mock_init, mock_get_conn, project_id, expected_project):
+        mock_get_conn.return_value.list_tasks.return_value = []
+        operator = TaskQueueEmptySensor(
+            task_id=TASK_NAME, location=LOCATION, project_id=project_id, queue_name=QUEUE_ID, poke_interval=0
+        )
+
+        assert operator.poke({}) is True
+
+        request = mock_get_conn.return_value.list_tasks.call_args.kwargs["request"]
+        assert request["parent"] == f"projects/{expected_project}/locations/{LOCATION}/queues/{QUEUE_ID}"

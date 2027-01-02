@@ -82,6 +82,7 @@ class TaskQueueEmptySensor(BaseSensorOperator):
         tasks = hook.list_tasks(
             location=self.location,
             queue_name=self.queue_name,
+            project_id=self.project_id,
             # page_size=1
         )
 
